@@ -3,16 +3,14 @@ import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { Topbar } from "@/components/topbar";
 import { eq } from "drizzle-orm";
+import { WEBPHONE_WSS } from "@/lib/sip/webphone";
 import { Phone, Lock, Server, Shield, Users, CheckCircle, XCircle } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
-const WSS_ENDPOINT = "wss://sip.osetec.com/ws";
-const KAMAILIO_PING_URL = "http://sip.osetec.com:9800/ping";
-const STUN_SERVER = "187.77.87.33:3478";
-const TURN_SERVER = "187.77.87.33:3478";
-const TURN_USERNAME = "osetec";
-const TURN_CREDENTIAL = "CyborgTurn2026!";
+const WSS_ENDPOINT = WEBPHONE_WSS;
+const PHONE_API_URL = "https://osetec.net/ct-api/v1/webphone";
+const STUN_SERVER = "stun.l.google.com:19302";
 
 function maskSecret(value: string | null): string {
   if (!value) return "Not configured";
@@ -38,13 +36,14 @@ function StatusBadge({ configured, label }: { configured: boolean; label?: strin
   );
 }
 
-async function checkKamailioStatus(): Promise<boolean> {
+// The phone system's registration endpoint only takes POST — any HTTP answer below 500 means it is up.
+async function checkPhoneSystem(): Promise<boolean> {
   try {
-    const res = await fetch(KAMAILIO_PING_URL, {
+    const res = await fetch(PHONE_API_URL, {
       signal: AbortSignal.timeout(5000),
       cache: "no-store",
     });
-    return res.ok;
+    return res.status < 500;
   } catch {
     return false;
   }
@@ -53,7 +52,7 @@ async function checkKamailioStatus(): Promise<boolean> {
 export default async function SipSettingsPage() {
   const user = await requireAuth(["admin"]);
 
-  const [sipUsers, kamailioUp] = await Promise.all([
+  const [sipUsers, phoneUp] = await Promise.all([
     db.select({
       id: users.id,
       username: users.username,
@@ -63,7 +62,7 @@ export default async function SipSettingsPage() {
       sipPassword: users.sipPassword,
       isActive: users.isActive,
     }).from(users).where(eq(users.isActive, true)),
-    checkKamailioStatus(),
+    checkPhoneSystem(),
   ]);
 
   return (
@@ -77,15 +76,15 @@ export default async function SipSettingsPage() {
 
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Lock className="w-4 h-4" />
-          <span>Read-only view. SIP.js connects to Kamailio via WebSocket.</span>
+          <span>Read-only view. SIP.js connects straight to the switch over WebSocket, as the web phone of each extension.</span>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* SIP Proxy (Kamailio) */}
+          {/* Switch WebSocket */}
           <div className="bg-card border border-border rounded-xl p-5">
             <div className="flex items-center gap-2 mb-4">
               <Server className="w-4 h-4 text-blue-500" />
-              <h3 className="font-semibold">SIP Proxy (Kamailio)</h3>
+              <h3 className="font-semibold">Switch (WebSocket)</h3>
             </div>
             <div className="space-y-4">
               <div>
@@ -101,25 +100,25 @@ export default async function SipSettingsPage() {
                 </div>
               </div>
               <div>
-                <label className="block text-sm text-muted-foreground mb-1">Kamailio Status</label>
+                <label className="block text-sm text-muted-foreground mb-1">Phone System Status</label>
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
                     readOnly
-                    value={kamailioUp ? "Responding to ping" : "Not responding"}
+                    value={phoneUp ? "Responding" : "Not responding"}
                     className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm font-mono cursor-not-allowed"
                   />
-                  <StatusBadge configured={kamailioUp} label={kamailioUp ? "Online" : "Offline"} />
+                  <StatusBadge configured={phoneUp} label={phoneUp ? "Online" : "Offline"} />
                 </div>
               </div>
             </div>
           </div>
 
-          {/* STUN/TURN Configuration */}
+          {/* STUN Configuration */}
           <div className="bg-card border border-border rounded-xl p-5">
             <div className="flex items-center gap-2 mb-4">
               <Shield className="w-4 h-4 text-cyan-500" />
-              <h3 className="font-semibold">STUN/TURN Configuration</h3>
+              <h3 className="font-semibold">STUN Configuration</h3>
             </div>
             <div className="space-y-4">
               <div>
@@ -131,33 +130,9 @@ export default async function SipSettingsPage() {
                   className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm font-mono cursor-not-allowed"
                 />
               </div>
-              <div>
-                <label className="block text-sm text-muted-foreground mb-1">TURN Server</label>
-                <input
-                  type="text"
-                  readOnly
-                  value={`turn:${TURN_SERVER}`}
-                  className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm font-mono cursor-not-allowed"
-                />
-              </div>
-              <div>
-                <label className="block text-sm text-muted-foreground mb-1">TURN Username</label>
-                <input
-                  type="text"
-                  readOnly
-                  value={TURN_USERNAME}
-                  className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm font-mono cursor-not-allowed"
-                />
-              </div>
-              <div>
-                <label className="block text-sm text-muted-foreground mb-1">TURN Credential</label>
-                <input
-                  type="text"
-                  readOnly
-                  value={maskSecret(TURN_CREDENTIAL)}
-                  className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm font-mono cursor-not-allowed"
-                />
-              </div>
+              <p className="text-xs text-muted-foreground">
+                No TURN relay is used — the switch has a public address.
+              </p>
             </div>
           </div>
 
@@ -168,7 +143,7 @@ export default async function SipSettingsPage() {
               <h3 className="font-semibold">SIP Users</h3>
             </div>
             <div className="text-xs text-muted-foreground mb-3">
-              SIP credentials configured per user for WebRTC calling via Kamailio.
+              SIP credentials configured per user for WebRTC calling. Each one registers as the web phone of its extension and bills to the same account.
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">

@@ -49,37 +49,47 @@ export function ProfileClient({ user }: Props) {
     setSipTestResult(null);
 
     try {
+      // The phone registers as the extension's web-phone endpoint on the switch; the server fetches its
+      // registration with the SIP username + password typed here.
+      const cfgRes = await fetch("/api/sip/webphone", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sipUsername: sipAuthUser || sipUsername, sipPassword }),
+      });
+      const cfg = await cfgRes.json().catch(() => null);
+      if (!cfg?.ok) {
+        setSipTestResult({ ok: false, message: cfg?.error || "Could not reach the phone system" });
+        return;
+      }
       const { SimpleUser } = await import("sip.js/lib/platform/web");
-      const SIP_DOMAIN = "sip.osetec.com"; // Kamailio WSS proxy
-      const server = `wss://${SIP_DOMAIN}/ws`;
-      const aor = `sip:${sipUsername}@${SIP_DOMAIN}`;
-      const authUser = sipAuthUser || sipUsername;
+      const server: string = cfg.config.wsUrl;
+      const aor = `sip:${cfg.config.username}@${cfg.config.domain}`;
 
       const result = await new Promise<{ ok: boolean; message: string }>((resolve) => {
         const timeout = setTimeout(() => {
-          resolve({ ok: false, message: "Connection timeout (10s) — check credentials and that wss://sip.osetec.net/ws is reachable" });
+          resolve({ ok: false, message: `Connection timeout (10s) — ${server} did not answer` });
         }, 10000);
 
         try {
           const testUser = new SimpleUser(server, {
             aor,
             userAgentOptions: {
-              authorizationUsername: authUser,
-              authorizationPassword: sipPassword,
+              authorizationUsername: cfg.config.username,
+              authorizationPassword: cfg.config.password,
               displayName: sipDisplayName || user.fullName,
             },
             delegate: {
               onRegistered: () => {
                 clearTimeout(timeout);
                 try { testUser.unregister(); testUser.disconnect(); } catch {}
-                resolve({ ok: true, message: `Registered successfully as ${sipUsername}@${SIP_DOMAIN}` });
+                resolve({ ok: true, message: `Registered successfully as ${cfg.config.extension} (caller ID ${cfg.config.callerId || "not set"})` });
               },
               onServerConnect: () => {
                 // Connected to WSS, now try to register
               },
               onServerDisconnect: () => {
                 clearTimeout(timeout);
-                resolve({ ok: false, message: `WebSocket disconnected — wss://${SIP_DOMAIN}/ws may not be available` });
+                resolve({ ok: false, message: `WebSocket disconnected — ${server} may not be available` });
               },
             },
           });
@@ -207,7 +217,7 @@ export function ProfileClient({ user }: Props) {
       <div className="bg-card border border-border rounded-xl p-6">
         <h3 className="font-semibold mb-4 flex items-center gap-2"><Phone className="w-4 h-4" />SIP Credentials (Softphone)</h3>
         <p className="text-sm text-muted-foreground mb-4">
-          Configure your SIP credentials for the WebRTC softphone. These are your Magnus Billing credentials for sip.osetec.com.
+          Configure your SIP credentials for the WebRTC softphone. Use the SIP username and password of your Magnus Billing extension.
         </p>
         <form onSubmit={(e) => { e.preventDefault(); saveSipCredentials(); }} autoComplete="off">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
