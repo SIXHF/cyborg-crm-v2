@@ -355,7 +355,10 @@ Before implementing ANY change, think through:
 - Current solution: visual ringing indicator (pulsing animation + border flash)
 - Future: Electron wrapper with native audio, or Magnus Billing early media configuration
 - SIP.js SimpleUser `onCallCreated` fires BEFORE `getUserMedia` (inside `initSession`)
-- `earlyMedia: true` causes false "Call answered" on 183 — don't use unless server sends audio
+- `earlyMedia: true` is REQUIRED on the direct-to-switch path (2026-12-18): Asterisk answers ICE/DTLS in its 183 and
+  abandons the media path if the browser only applies the SDP at the 200 → the call connects with NO audio either way.
+  It does not mark the call answered (that is the 200 / `Established`). The 183's audio (carrier ringback) is attached
+  to the `<audio>` element in `onProgress`.
 - Always clean up stale sessions before new call: `simpleUser.hangup()` + 200ms delay
 
 ### General Rules

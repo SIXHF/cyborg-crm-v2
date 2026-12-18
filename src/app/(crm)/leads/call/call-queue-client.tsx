@@ -317,7 +317,10 @@ export function CallQueueClient({ initialQueue, sipCredentials, currentUser }: P
 
       await simpleUser.call(
         target,
-        {}, // InviterOptions — no earlyMedia (causes false "answered" on 183)
+        // earlyMedia MUST be on: the switch answers ICE/DTLS in its 183 and gives up on the media path if the
+        // browser has not answered by the time the call is picked up — the call then connects with no audio
+        // either way. It does not mark the call answered: that still needs the 200 (state "Established").
+        { earlyMedia: true },
         {
           sessionDescriptionHandlerOptions: {
             constraints: { audio: true, video: false },
@@ -327,6 +330,17 @@ export function CallQueueClient({ initialQueue, sipCredentials, currentUser }: P
               const code = response?.message?.statusCode;
               log(`SIP ${code} provisional response`);
               setCallState("ringing");
+              // Play the carrier's own ringback / announcements while the call is ringing.
+              if (code === 183 && audioRef.current) {
+                try {
+                  const stream = telnyxClientRef.current?.remoteMediaStream;
+                  if (stream && audioRef.current.srcObject !== stream) {
+                    audioRef.current.autoplay = true;
+                    audioRef.current.srcObject = stream;
+                    audioRef.current.play().catch(() => {});
+                  }
+                } catch {}
+              }
               // Do NOT call startRingback here — it restarts the audio from
               // the beginning, merging two rings into one continuous tone.
               // Ringback is already playing from after await call().
