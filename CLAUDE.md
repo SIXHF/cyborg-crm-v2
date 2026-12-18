@@ -341,6 +341,14 @@ Before implementing ANY change, think through:
 - If indexes are missing: call `/api/leads/import/finalize` or run REINDEX
 
 ### WebRTC / SIP.js Softphone
+- **Signalling path (2026-12-18):** the softphone registers straight to the switch's own WebSocket
+  `wss://osetec.net/asterisk-ws` as the extension's `<ext>-web` web-phone endpoint (same billing account, same caller ID).
+  The Kamailio relay `sip.osetec.com` / TURN `187.77.87.33` is retired — never point code at it again.
+- The `<ext>-web` endpoint has its own secret: the SERVER fetches it with the user's SIP username + SIP password via
+  `fetchWebphoneConfig()` (`src/lib/sip/webphone.ts` → `POST https://osetec.net/ct-api/v1/webphone`, env override
+  `CALLTOOLS_WEBPHONE_URL`). The queue page does it at render; the profile "Test SIP" uses `POST /api/sip/webphone`.
+  The endpoint has no CORS headers — never call it from the browser. Details: CallTools repo `docs/features/crm-softphone.md`.
+- STUN only (`stun.l.google.com`), `iceGatheringTimeout: 1500`; CDRs show `src = <ext>-web`.
 - Chrome on Windows **mutes ALL local audio** (AudioContext, `<audio>`, MediaStream, iframe) during WebRTC calls
 - This is caused by Windows Communications Activity Detection + Chrome's WebRTC audio processing
 - **No JavaScript workaround exists** — only server-side early media or Electron wrapper

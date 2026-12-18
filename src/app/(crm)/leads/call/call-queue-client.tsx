@@ -39,6 +39,11 @@ interface SipCredentials {
   password: string;
   authUser: string;
   displayName: string;
+  wsUrl: string;     // the switch's own WebSocket (wss://osetec.net/asterisk-ws)
+  domain: string;    // SIP domain for the AOR and dialled numbers
+  stun: string;
+  extension: string; // the agent's extension — username is its "<ext>-web" web-phone endpoint
+  error: string;     // why the registration could not be fetched (shown in the SIP log)
 }
 
 interface Props {
@@ -46,8 +51,6 @@ interface Props {
   sipCredentials: SipCredentials;
   currentUser: { id: number; fullName: string };
 }
-
-const SIP_DOMAIN = "sip.osetec.com"; // Kamailio WSS proxy → routes to Magnus Billing
 
 const outcomes = [
   { value: "picked_up", label: "Picked Up", color: "bg-green-500" },
@@ -92,6 +95,7 @@ export function CallQueueClient({ initialQueue, sipCredentials, currentUser }: P
   const callStartRef = useRef<number>(0);
   const audioRef = useRef<HTMLAudioElement>(null);
   const telnyxClientRef = useRef<any>(null);
+  const SIP_DOMAIN = sipCredentials.domain;
   const activeCallRef = useRef<any>(null);
 
   const [ssnRevealed, setSsnRevealed] = useState(false);
@@ -108,6 +112,10 @@ export function CallQueueClient({ initialQueue, sipCredentials, currentUser }: P
 
   // Initialize SIP.js SimpleUser — connects to Magnus Billing via WSS
   useEffect(() => {
+    if (sipCredentials.error) {
+      log(`Phone not available: ${sipCredentials.error}`);
+      return;
+    }
     if (!sipCredentials.username || !sipCredentials.password) {
       log("No SIP credentials configured. Set them in your user profile.");
       return;
@@ -117,11 +125,11 @@ export function CallQueueClient({ initialQueue, sipCredentials, currentUser }: P
       try {
         setRegistering(true);
         const authUser = sipCredentials.authUser || sipCredentials.username;
-        log(`Connecting as ${sipCredentials.username}@${SIP_DOMAIN} via wss://${SIP_DOMAIN}/ws...`);
+        log(`Connecting as ${sipCredentials.extension} via ${sipCredentials.wsUrl}...`);
 
         const { SimpleUser } = await import("sip.js/lib/platform/web");
 
-        const server = `wss://${SIP_DOMAIN}/ws`;
+        const server = sipCredentials.wsUrl;
         const aor = `sip:${sipCredentials.username}@${SIP_DOMAIN}`;
 
         const simpleUser = new SimpleUser(server, {
@@ -135,13 +143,10 @@ export function CallQueueClient({ initialQueue, sipCredentials, currentUser }: P
             displayName: sipCredentials.displayName,
             contactParams: { transport: "wss" },
             sessionDescriptionHandlerFactoryOptions: {
+              // the switch has a public address, so the first candidates are enough — don't wait 5 s per call
+              iceGatheringTimeout: 1500,
               peerConnectionConfiguration: {
-                iceServers: [
-                  { urls: "stun:187.77.87.33:3478" },
-                  { urls: "turn:187.77.87.33:3478", username: "osetec", credential: "CyborgTurn2026!" },
-                  { urls: "turn:187.77.87.33:3478?transport=tcp", username: "osetec", credential: "CyborgTurn2026!" },
-                  { urls: "turns:187.77.87.33:5349?transport=tcp", username: "osetec", credential: "CyborgTurn2026!" },
-                ],
+                iceServers: [{ urls: sipCredentials.stun }],
               },
             },
           },
