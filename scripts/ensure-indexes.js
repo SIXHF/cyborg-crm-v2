@@ -50,7 +50,12 @@ async function main() {
     }
     // Expression indexes only get planner statistics on the next ANALYZE;
     // without them the planner misestimates and may ignore the new indexes.
-    if (built > 0) {
+    // Also checked on later boots, in case a build finished but the container
+    // was stopped before ANALYZE ran.
+    const stats = await sql`
+      SELECT DISTINCT tablename FROM pg_stats
+      WHERE schemaname = 'public' AND tablename IN ('idx_leads_state_lower', 'idx_leads_city_lower')`;
+    if (built > 0 || stats.length < 2) {
       await sql`ANALYZE leads`;
       console.log('[indexes] analyzed leads');
     }
