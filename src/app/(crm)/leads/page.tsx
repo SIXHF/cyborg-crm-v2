@@ -5,6 +5,7 @@ import { sql, eq, and, gte, lte, ilike, or, desc, asc, gt, lt } from "drizzle-or
 import { Topbar } from "@/components/topbar";
 import Link from "next/link";
 import { LeadListClient } from "./lead-list-client";
+import { buildLocationConditions, hasLocationFilter } from "@/lib/leads/location-filter";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,9 @@ interface Props {
     bin?: string;
     bank?: string;
     email?: string;
+    state?: string;
+    city?: string;
+    zip?: string;
     status?: string;
     agent?: string;
     from?: string;
@@ -77,6 +81,8 @@ export default async function LeadsPage({ searchParams }: Props) {
   if (params.email && params.email.trim().length >= 3) {
     conditions.push(ilike(leads.email, `%${params.email.trim()}%`));
   }
+  // Location filters (state / city / zip) — each uses its own index
+  conditions.push(...buildLocationConditions(params));
   // Legacy "search all" fallback
   if (params.q && params.q.trim().length >= 2) {
     const term = `%${params.q.trim()}%`;
@@ -136,7 +142,9 @@ export default async function LeadsPage({ searchParams }: Props) {
       email: leads.email,
       phone: leads.phone,
       status: leads.status,
+      city: leads.city,
       state: leads.state,
+      zip: leads.zip,
       cardNumberBin: leads.cardNumberBin,
       cardBrand: leads.cardBrand,
       cardIssuer: leads.cardIssuer,
@@ -159,7 +167,7 @@ export default async function LeadsPage({ searchParams }: Props) {
   const prevCursor = cursor && rows.length > 0 ? rows[0].id : null;
 
   // Total count — use exact count for unfiltered views, estimate for searches
-  const hasSearchFilters = !!(params.name || params.phone || params.bin || params.bank || params.email || params.q);
+  const hasSearchFilters = !!(params.name || params.phone || params.bin || params.bank || params.email || params.q) || hasLocationFilter(params);
   const countConditions = conditions.filter((_, i) => !(cursor && i >= conditions.length - 1));
   let countResult: { count: number };
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { leads } from "@/lib/db/schema";
+import { buildLocationConditions } from "@/lib/leads/location-filter";
 import { eq, ilike, and, gte, lte, or, sql, inArray } from "drizzle-orm";
 
 export async function GET(req: NextRequest) {
@@ -47,6 +48,11 @@ export async function GET(req: NextRequest) {
     if (from) conditions.push(gte(leads.createdAt, new Date(from)));
     if (to) conditions.push(lte(leads.createdAt, new Date(to)));
     if (importRef) conditions.push(eq(leads.importRef, importRef));
+    conditions.push(...buildLocationConditions({
+      state: searchParams.get("state"),
+      city: searchParams.get("city"),
+      zip: searchParams.get("zip"),
+    }));
 
     const rows = await db
       .select({

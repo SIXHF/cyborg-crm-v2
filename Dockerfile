@@ -34,6 +34,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/node_modules/bcryptjs ./node_modu
 # Include migration SQL, migrate script, and startup script
 COPY --from=builder --chown=nextjs:nodejs /app/drizzle ./drizzle
 COPY --from=builder --chown=nextjs:nodejs /app/scripts/migrate.js ./migrate.js
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/ensure-indexes.js ./ensure-indexes.js
 COPY --from=builder --chown=nextjs:nodejs /app/scripts/startup.sh ./startup.sh
 RUN chmod +x ./startup.sh
 

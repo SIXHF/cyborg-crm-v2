@@ -2,6 +2,7 @@ import {
   pgTable, serial, bigserial, text, varchar, integer, bigint, boolean,
   timestamp, date, decimal, jsonb, uniqueIndex, index, pgEnum,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 
 // ─── Enums ──────────────────────────────────────────────
 export const userRoleEnum = pgEnum('user_role', ['admin', 'processor', 'agent']);
@@ -130,6 +131,10 @@ export const leads = pgTable('leads', {
   index('idx_leads_ref').on(t.refNumber),
   index('idx_leads_import_ref').on(t.importRef),
   index('idx_leads_name').on(t.lastName, t.firstName),
+  // Location filters — built CONCURRENTLY in production by scripts/ensure-indexes.js
+  index('idx_leads_state_lower').on(sql`lower(${t.state})`),
+  index('idx_leads_city_lower').on(sql`lower(${t.city}) text_pattern_ops`),
+  index('idx_leads_zip').on(sql`${t.zip} varchar_pattern_ops`),
 ]);
 
 // ─── Lead Sub-Tables ────────────────────────────────────
