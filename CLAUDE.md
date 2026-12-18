@@ -349,13 +349,19 @@ Before implementing ANY change, think through:
   `CALLTOOLS_WEBPHONE_URL`). The queue page does it at render; the profile "Test SIP" uses `POST /api/sip/webphone`.
   The endpoint has no CORS headers — never call it from the browser. Details: CallTools repo `docs/features/crm-softphone.md`.
 - STUN only (`stun.l.google.com`), `iceGatheringTimeout: 1500`; CDRs show `src = <ext>-web`.
+- **Caller ID** (queue page field): `POST /api/sip/callerid` → `setCallerId()` → CallTools `POST /ct-api/v1/callerid`.
+  It is stored on the extension (one value for the CRM, CallTools and desk phones); the switch applies its own rules
+  (allowed countries, toll-free, blocked numbers) and may answer `pending` (saved, live in a few seconds).
 - Chrome on Windows **mutes ALL local audio** (AudioContext, `<audio>`, MediaStream, iframe) during WebRTC calls
 - This is caused by Windows Communications Activity Detection + Chrome's WebRTC audio processing
 - **No JavaScript workaround exists** — only server-side early media or Electron wrapper
 - Current solution: visual ringing indicator (pulsing animation + border flash)
 - Future: Electron wrapper with native audio, or Magnus Billing early media configuration
 - SIP.js SimpleUser `onCallCreated` fires BEFORE `getUserMedia` (inside `initSession`)
-- `earlyMedia: true` causes false "Call answered" on 183 — don't use unless server sends audio
+- `earlyMedia: true` is REQUIRED on the direct-to-switch path (2026-12-18): Asterisk answers ICE/DTLS in its 183 and
+  abandons the media path if the browser only applies the SDP at the 200 → the call connects with NO audio either way.
+  It does not mark the call answered (that is the 200 / `Established`). The 183's audio (carrier ringback) is attached
+  to the `<audio>` element in `onProgress`.
 - Always clean up stale sessions before new call: `simpleUser.hangup()` + 200ms delay
 
 ### General Rules
