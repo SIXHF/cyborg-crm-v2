@@ -114,11 +114,19 @@ export function LeadListClient({ leads, total, nextCursor, prevCursor, agents, f
     });
   }
 
-  function clearSearch() {
+  // Every filter that narrows the list (page size is a preference, not a filter)
+  const FILTER_KEYS = ["name", "phone", "bin", "bank", "email", "state", "city", "zip", "agent", "status", "from", "to", "q", "import_ref"];
+  const activeFilterCount = FILTER_KEYS.filter((k) => !!filters[k]).length;
+
+  // Clear everything: search fields, status, dates, import batch. Keeps page size.
+  function clearAllFilters() {
     setSearchName(""); setSearchPhone(""); setSearchBin("");
     setSearchBank(""); setSearchEmail(""); setSearchAgent("");
     setSearchState(""); setSearchCity(""); setSearchZip("");
-    navigate({ name: "", phone: "", bin: "", bank: "", email: "", state: "", city: "", zip: "", agent: "", q: "", cursor: "", dir: "" });
+    if (activeFilterCount === 0) return; // nothing applied yet — only typed text to reset
+    const cleared: Record<string, string> = { cursor: "", dir: "" };
+    for (const k of FILTER_KEYS) cleared[k] = "";
+    navigate(cleared);
   }
 
   function toggleAll() {
@@ -208,10 +216,11 @@ export function LeadListClient({ leads, total, nextCursor, prevCursor, agents, f
             {searching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
             {searching ? "Searching..." : "Search"}
           </button>
-          {hasSearch && (
-            <button type="button" onClick={clearSearch}
-              className="h-9 px-3 text-sm text-destructive hover:bg-destructive/10 rounded-lg">
-              Clear
+          {(hasSearch || activeFilterCount > 0) && (
+            <button type="button" onClick={clearAllFilters}
+              className="h-9 px-3 text-sm text-destructive hover:bg-destructive/10 rounded-lg flex items-center gap-1.5">
+              <X className="w-4 h-4" />
+              Clear filters
             </button>
           )}
         </div>
@@ -230,6 +239,15 @@ export function LeadListClient({ leads, total, nextCursor, prevCursor, agents, f
             <Filter className="w-4 h-4" />
             Filters
           </button>
+          {activeFilterCount > 0 && (
+            <button
+              onClick={clearAllFilters}
+              className="h-9 px-3 flex items-center gap-1.5 rounded-lg text-sm font-medium text-destructive hover:bg-destructive/10 transition-colors"
+            >
+              <X className="w-4 h-4" />
+              Clear filters ({activeFilterCount})
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <span className="text-sm text-muted-foreground">{total.toLocaleString()} leads</span>
@@ -280,9 +298,9 @@ export function LeadListClient({ leads, total, nextCursor, prevCursor, agents, f
             onChange={(e) => navigate({ to: e.target.value, cursor: "", dir: "" })}
             className="h-9 px-3 bg-muted border border-border rounded-lg text-sm"
           />
-          {Object.values(filters).some((v) => v) && (
+          {activeFilterCount > 0 && (
             <button
-              onClick={() => router.push("/leads")}
+              onClick={clearAllFilters}
               className="h-9 px-3 text-sm text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
             >
               Clear Filters
@@ -319,6 +337,11 @@ export function LeadListClient({ leads, total, nextCursor, prevCursor, agents, f
                 <tr>
                   <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">
                     No leads found
+                    {activeFilterCount > 0 && (
+                      <button onClick={clearAllFilters} className="block mx-auto mt-2 text-sm text-primary hover:underline">
+                        Clear filters
+                      </button>
+                    )}
                   </td>
                 </tr>
               ) : (
