@@ -14,7 +14,9 @@ interface Lead {
   email: string | null;
   phone: string | null;
   status: string;
+  city: string | null;
   state: string | null;
+  zip: string | null;
   cardNumberBin: string | null;
   cardBrand: string | null;
   cardIssuer: string | null;
@@ -29,7 +31,7 @@ interface Props {
   nextCursor: number | null;
   prevCursor: number | null;
   agents: { id: number; fullName: string }[];
-  filters: Record<string, string | undefined> & { name?: string; phone?: string; bin?: string; bank?: string; email?: string; agent?: string };
+  filters: Record<string, string | undefined> & { name?: string; phone?: string; bin?: string; bank?: string; email?: string; state?: string; city?: string; zip?: string; agent?: string };
   userRole: string;
 }
 
@@ -49,6 +51,9 @@ export function LeadListClient({ leads, total, nextCursor, prevCursor, agents, f
   const [searchBin, setSearchBin] = useState(filters.bin || "");
   const [searchBank, setSearchBank] = useState(filters.bank || "");
   const [searchEmail, setSearchEmail] = useState(filters.email || "");
+  const [searchState, setSearchState] = useState(filters.state || "");
+  const [searchCity, setSearchCity] = useState(filters.city || "");
+  const [searchZip, setSearchZip] = useState(filters.zip || "");
   const [searchAgent, setSearchAgent] = useState(filters.agent || "");
   const [showFilters, setShowFilters] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -70,8 +75,11 @@ export function LeadListClient({ leads, total, nextCursor, prevCursor, agents, f
     setSearchBin(filters.bin || "");
     setSearchBank(filters.bank || "");
     setSearchEmail(filters.email || "");
+    setSearchState(filters.state || "");
+    setSearchCity(filters.city || "");
+    setSearchZip(filters.zip || "");
     setSearchAgent(filters.agent || "");
-  }, [filters.name, filters.phone, filters.bin, filters.bank, filters.email, filters.agent]);
+  }, [filters.name, filters.phone, filters.bin, filters.bank, filters.email, filters.state, filters.city, filters.zip, filters.agent]);
 
   async function openQuickView(e: React.MouseEvent, leadId: number) {
     e.stopPropagation();
@@ -100,7 +108,8 @@ export function LeadListClient({ leads, total, nextCursor, prevCursor, agents, f
     if (searching) return; // prevent double-submit
     navigate({
       name: searchName, phone: searchPhone, bin: searchBin,
-      bank: searchBank, email: searchEmail, agent: searchAgent,
+      bank: searchBank, email: searchEmail,
+      state: searchState, city: searchCity, zip: searchZip, agent: searchAgent,
       q: "", cursor: "", dir: "",
     });
   }
@@ -108,7 +117,8 @@ export function LeadListClient({ leads, total, nextCursor, prevCursor, agents, f
   function clearSearch() {
     setSearchName(""); setSearchPhone(""); setSearchBin("");
     setSearchBank(""); setSearchEmail(""); setSearchAgent("");
-    navigate({ name: "", phone: "", bin: "", bank: "", email: "", agent: "", q: "", cursor: "", dir: "" });
+    setSearchState(""); setSearchCity(""); setSearchZip("");
+    navigate({ name: "", phone: "", bin: "", bank: "", email: "", state: "", city: "", zip: "", agent: "", q: "", cursor: "", dir: "" });
   }
 
   function toggleAll() {
@@ -119,13 +129,13 @@ export function LeadListClient({ leads, total, nextCursor, prevCursor, agents, f
     }
   }
 
-  const hasSearch = !!(searchName || searchPhone || searchBin || searchBank || searchEmail || searchAgent);
+  const hasSearch = !!(searchName || searchPhone || searchBin || searchBank || searchEmail || searchState || searchCity || searchZip || searchAgent);
 
   return (
     <div className="p-6 space-y-4">
       {/* Search fields */}
       <form onSubmit={handleSearch} className="bg-card border border-border rounded-xl p-4 space-y-3">
-        <div className={cn("grid grid-cols-2 gap-3", userRole !== "agent" ? "md:grid-cols-6" : "md:grid-cols-5")}>
+        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-5 gap-3">
           <div>
             <label className="block text-xs text-muted-foreground mb-1">Name</label>
             <input type="text" value={searchName} onChange={e => setSearchName(e.target.value)}
@@ -151,6 +161,21 @@ export function LeadListClient({ leads, total, nextCursor, prevCursor, agents, f
             <input type="text" value={searchEmail} onChange={e => setSearchEmail(e.target.value)}
               placeholder="Email address" className="w-full h-9 px-3 bg-muted border border-border rounded-lg text-sm" />
           </div>
+          <div>
+            <label className="block text-xs text-muted-foreground mb-1">State</label>
+            <input type="text" value={searchState} onChange={e => setSearchState(e.target.value)}
+              placeholder="e.g. CA or CA, TX" className="w-full h-9 px-3 bg-muted border border-border rounded-lg text-sm" />
+          </div>
+          <div>
+            <label className="block text-xs text-muted-foreground mb-1">City</label>
+            <input type="text" value={searchCity} onChange={e => setSearchCity(e.target.value)}
+              placeholder="City name" className="w-full h-9 px-3 bg-muted border border-border rounded-lg text-sm" />
+          </div>
+          <div>
+            <label className="block text-xs text-muted-foreground mb-1">ZIP</label>
+            <input type="text" value={searchZip} onChange={e => setSearchZip(e.target.value)}
+              placeholder="e.g. 90210 or 902" className="w-full h-9 px-3 bg-muted border border-border rounded-lg text-sm" />
+          </div>
           {userRole !== "agent" && (
             <div>
               <label className="block text-xs text-muted-foreground mb-1">Agent</label>
@@ -161,7 +186,8 @@ export function LeadListClient({ leads, total, nextCursor, prevCursor, agents, f
                   // Auto-apply on select since filters are discrete
                   navigate({
                     name: searchName, phone: searchPhone, bin: searchBin,
-                    bank: searchBank, email: searchEmail, agent: e.target.value,
+                    bank: searchBank, email: searchEmail,
+                    state: searchState, city: searchCity, zip: searchZip, agent: e.target.value,
                     q: "", cursor: "", dir: "",
                   });
                 }}
@@ -281,6 +307,7 @@ export function LeadListClient({ leads, total, nextCursor, prevCursor, agents, f
                 </th>
                 <th className="px-4 py-3 text-left font-medium text-muted-foreground">Name</th>
                 <th className="px-4 py-3 text-left font-medium text-muted-foreground">Phone</th>
+                <th className="px-4 py-3 text-left font-medium text-muted-foreground">Location</th>
                 <th className="px-4 py-3 text-left font-medium text-muted-foreground">Status</th>
                 <th className="px-4 py-3 text-left font-medium text-muted-foreground">BIN / CC#</th>
                 <th className="px-4 py-3 text-left font-medium text-muted-foreground">Bank Name</th>
@@ -290,7 +317,7 @@ export function LeadListClient({ leads, total, nextCursor, prevCursor, agents, f
             <tbody>
               {leads.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">
+                  <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">
                     No leads found
                   </td>
                 </tr>
@@ -322,6 +349,9 @@ export function LeadListClient({ leads, total, nextCursor, prevCursor, agents, f
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
                       {lead.phone ? formatPhone(lead.phone) : "—"}
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground text-xs">
+                      {[[lead.city, lead.state].filter(Boolean).join(", "), lead.zip].filter(Boolean).join(" ") || "—"}
                     </td>
                     <td className="px-4 py-3">
                       <span className={cn("px-2 py-0.5 rounded-full text-xs font-medium capitalize", statusColors[lead.status] || "bg-muted text-muted-foreground")}>

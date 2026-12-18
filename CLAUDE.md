@@ -330,6 +330,7 @@ Before implementing ANY change, think through:
 - Use **dedicated search fields** that each query only their indexed column
 - BIN search: use `LIKE 'prefix%'` (not `%prefix%`) — uses B-tree index
 - Name search: uses composite index `(last_name, first_name)`
+- State/city/zip filters (`src/lib/leads/location-filter.ts`): state = exact on `lower(state)`, city/zip = prefix only; indexes built in the background at boot by `scripts/ensure-indexes.js` (CONCURRENTLY)
 - Always debounce search to prevent multiple concurrent queries
 
 ### Index Management
