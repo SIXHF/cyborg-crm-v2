@@ -349,6 +349,9 @@ Before implementing ANY change, think through:
   `CALLTOOLS_WEBPHONE_URL`). The queue page does it at render; the profile "Test SIP" uses `POST /api/sip/webphone`.
   The endpoint has no CORS headers — never call it from the browser. Details: CallTools repo `docs/features/crm-softphone.md`.
 - STUN only (`stun.l.google.com`), `iceGatheringTimeout: 1500`; CDRs show `src = <ext>-web`.
+- **Caller ID** (queue page field): `POST /api/sip/callerid` → `setCallerId()` → CallTools `POST /ct-api/v1/callerid`.
+  It is stored on the extension (one value for the CRM, CallTools and desk phones); the switch applies its own rules
+  (allowed countries, toll-free, blocked numbers) and may answer `pending` (saved, live in a few seconds).
 - Chrome on Windows **mutes ALL local audio** (AudioContext, `<audio>`, MediaStream, iframe) during WebRTC calls
 - This is caused by Windows Communications Activity Detection + Chrome's WebRTC audio processing
 - **No JavaScript workaround exists** — only server-side early media or Electron wrapper

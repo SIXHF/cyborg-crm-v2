@@ -42,6 +42,7 @@ interface SipCredentials {
   wsUrl: string;     // the switch's own WebSocket (wss://osetec.net/asterisk-ws)
   domain: string;    // SIP domain for the AOR and dialled numbers
   stun: string;
+  callerId: string;  // the number calls go out from (set on the extension)
   extension: string; // the agent's extension — username is its "<ext>-web" web-phone endpoint
   error: string;     // why the registration could not be fetched (shown in the SIP log)
 }
@@ -77,6 +78,11 @@ export function CallQueueClient({ initialQueue, sipCredentials, currentUser }: P
   const [manualDial, setManualDial] = useState("");
   const [callNotes, setCallNotes] = useState("");
   const [sipLog, setSipLog] = useState<string[]>([]);
+  // Caller ID — the number calls go out from; saved on the extension by the switch
+  const [callerId, setCallerIdValue] = useState(sipCredentials.callerId);
+  const [callerIdInput, setCallerIdInput] = useState(sipCredentials.callerId);
+  const [callerIdSaving, setCallerIdSaving] = useState(false);
+  const [callerIdMsg, setCallerIdMsg] = useState<{ ok: boolean; text: string } | null>(null);
   // Auto-dialer
   const [autoDialEnabled, setAutoDialEnabled] = useState(false);
   const [autoDialDelay, setAutoDialDelay] = useState(3);
@@ -257,6 +263,36 @@ export function CallQueueClient({ initialQueue, sipCredentials, currentUser }: P
       if (callState === "ended") setCallState("idle");
     }
   }, [callState]);
+
+  async function saveCallerId() {
+    const value = callerIdInput.trim();
+    if (!value || callerIdSaving) return;
+    setCallerIdSaving(true);
+    setCallerIdMsg(null);
+    try {
+      const res = await fetch("/api/sip/callerid", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ callerId: value }),
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.ok) {
+        setCallerIdValue(data.callerId);
+        setCallerIdInput(data.callerId);
+        setCallerIdMsg({
+          ok: true,
+          text: data.warning || (data.pending ? "Saved — live on the phone system in a few seconds" : "Saved"),
+        });
+        log(`Caller ID set to ${data.callerId}${data.pending ? " (applying)" : ""}`);
+      } else {
+        setCallerIdMsg({ ok: false, text: data?.error || "Caller ID was not saved" });
+      }
+    } catch {
+      setCallerIdMsg({ ok: false, text: "Caller ID was not saved — connection problem" });
+    } finally {
+      setCallerIdSaving(false);
+    }
+  }
 
   function formatTimer(s: number) {
     const m = Math.floor(s / 60);
@@ -592,6 +628,40 @@ export function CallQueueClient({ initialQueue, sipCredentials, currentUser }: P
           {registered ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
           {registered ? `Online: ${sipCredentials.username}` : registering ? "Connecting..." : "Offline"}
         </div>
+
+        {/* Caller ID */}
+        {!sipCredentials.error && sipCredentials.username && (
+          <div className="p-2 border-b border-border">
+            <label htmlFor="callerIdInput" className="block text-[11px] text-muted-foreground mb-1">
+              Caller ID (the number your calls show)
+            </label>
+            <div className="flex gap-1">
+              <input
+                id="callerIdInput"
+                type="tel"
+                value={callerIdInput}
+                onChange={(e) => { setCallerIdInput(e.target.value); setCallerIdMsg(null); }}
+                onKeyDown={(e) => { if (e.key === "Enter") saveCallerId(); }}
+                placeholder="e.g. 12125550123"
+                maxLength={32}
+                className="flex-1 min-w-0 h-8 px-2 bg-muted border border-border rounded-md text-xs font-mono"
+              />
+              <button
+                onClick={saveCallerId}
+                disabled={callerIdSaving || !callerIdInput.trim() || callerIdInput.trim() === callerId || callState !== "idle"}
+                title={callState !== "idle" ? "Change the caller ID between calls" : "Save caller ID"}
+                className="h-8 px-2.5 bg-primary text-primary-foreground rounded-md text-xs font-medium disabled:opacity-50"
+              >
+                {callerIdSaving ? "Saving..." : "Save"}
+              </button>
+            </div>
+            {callerIdMsg && (
+              <div className={cn("mt-1 text-[11px]", callerIdMsg.ok ? "text-green-500" : "text-red-500")}>
+                {callerIdMsg.text}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="p-3 border-b border-border flex items-center justify-between">
           <span className="text-sm font-semibold">{queue.length} in queue</span>

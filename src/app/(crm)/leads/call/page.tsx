@@ -60,6 +60,7 @@ export default async function CallQueuePage() {
           wsUrl: phone?.ok ? phone.config.wsUrl : "",
           domain: phone?.ok ? phone.config.domain : "",
           stun: phone?.ok ? phone.config.stun : "",
+          callerId: phone?.ok ? phone.config.callerId : "",
           extension: phone?.ok ? phone.config.extension : sipName,
           error: phone && !phone.ok ? phone.error : "",
         }}

@@ -6,6 +6,7 @@
 // Server-side only: the CallTools endpoint sends no CORS headers.
 
 const WEBPHONE_URL = process.env.CALLTOOLS_WEBPHONE_URL || "https://osetec.net/ct-api/v1/webphone";
+const CALLERID_URL = process.env.CALLTOOLS_CALLERID_URL || "https://osetec.net/ct-api/v1/callerid";
 
 export const WEBPHONE_WSS = "wss://osetec.net/asterisk-ws";
 
@@ -30,6 +31,8 @@ const MESSAGES: Record<string, string> = {
   webphone_disabled: "The web phone is switched off for this extension",
   ip_only: "This is an IP-to-IP connection, not a SIP user",
   service_unavailable: "The phone system is busy — try again in a moment",
+  callerid_disabled: "Caller ID changes are switched off for this extension",
+  not_saved: "Caller ID was not saved — try again",
 };
 
 export async function fetchWebphoneConfig(sipUser: string, sipPass: string): Promise<WebphoneResult> {
@@ -67,5 +70,34 @@ export async function fetchWebphoneConfig(sipUser: string, sipPass: string): Pro
   } catch (e) {
     const err = e as Error;
     return { ok: false, error: `Phone system could not be reached (${err?.name === "TimeoutError" ? "timeout" : err?.message || "error"})` };
+  }
+}
+
+export type CallerIdResult =
+  | { ok: true; callerId: string; pending: boolean; warning: string }
+  | { ok: false; error: string };
+
+// Set the caller ID of the extension (the switch applies its own rules: allowed countries, toll-free,
+// blocked numbers). `pending` = saved, but the switch has not loaded it yet (a few seconds).
+export async function setCallerId(sipUser: string, sipPass: string, callerId: string): Promise<CallerIdResult> {
+  const name = (sipUser || "").trim();
+  if (!name || !sipPass) return { ok: false, error: "No SIP credentials configured" };
+  try {
+    const res = await fetch(CALLERID_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sip_user: name, sip_pass: sipPass, callerid: callerId }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(50000),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body?.ok) {
+      const code = String(body?.error || "");
+      return { ok: false, error: body?.message || MESSAGES[code] || `Phone system answered ${res.status}` };
+    }
+    return { ok: true, callerId: String(body.callerid || ""), pending: !!body.pending, warning: String(body.warning || "") };
+  } catch (e) {
+    const err = e as Error;
+    return { ok: false, error: `Phone system could not be reached (${err?.name === "TimeoutError" ? "timeout" : err?.message || "error"}) — check the caller ID before calling` };
   }
 }
